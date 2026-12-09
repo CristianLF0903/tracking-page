@@ -6,9 +6,16 @@ import { useTrackingStore } from '../store/useTrackingStore'
 
 const HomePage = () => {
 	const fetchTracking = useTrackingStore((state) => state.fetchTracking)
+	const fetchOrdersByDocument = useTrackingStore(
+		(state) => state.fetchOrdersByDocument,
+	)
 
 	const handleSearch = (type, value) => {
-		fetchTracking(type, value.trim())
+		if (type === 'document') {
+			fetchOrdersByDocument(value)
+			return
+		}
+		fetchTracking(type, value)
 	}
 
 	return (
@@ -29,7 +36,7 @@ const HomePage = () => {
 				</h1>
 				<p className="text-lg text-secondary max-w-lg mx-auto">
 					Rastrea tus compras de Madecentro.com de forma fácil y rápida con tu
-					número de pedido o guía.
+					número de pedido, guía o documento de identidad.
 				</p>
 			</div>
 

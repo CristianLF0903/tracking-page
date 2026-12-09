@@ -1,13 +1,8 @@
-const resolveUrl = (url) => {
-  if (import.meta.env.PROD && url?.startsWith('/api-google')) {
-    return url.replace('/api-google', 'https://script.google.com')
-  }
-  return url
-}
+// URL base de las funciones /api (mismo dominio en Vercel). Vacío = mismo origen.
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 
-export const API_URL = resolveUrl(import.meta.env.VITE_TRACKING_API_URL);
-export const TOKEN_KEY = import.meta.env.VITE_TOKEN_KEY;
-export const TOKEN_AUTH_URL = resolveUrl(import.meta.env.VITE_TOKEN_AUTH_URL);
+// Tiempo máximo de espera de una consulta al servicio
+export const REQUEST_TIMEOUT_MS = 20000
 
 export const STATUS_MAP = {
   PREPARING: 'Preparando',
@@ -23,5 +18,23 @@ export const STATUS_FLOW = [
   'En camino',
   'Entregado',
 ];
-export const ORDERS_API_URL = resolveUrl(import.meta.env.VITE_ORDERS_API_URL);
-export const ORDERS_TOKEN_KEY = import.meta.env.VITE_ORDERS_TOKEN_KEY;
+
+// Estados del servicio → estados que muestra la página
+export const SERVICE_STATUS_MAP = {
+  Preparando: 'Preparando',
+  Enviado: 'Despachado',
+  'En camino': 'En camino',
+  Entregado: 'Entregado',
+  Novedad: 'Con Novedad',
+  Cancelado: 'Cancelado',
+};
+
+export const toDisplayStatus = (status) =>
+  SERVICE_STATUS_MAP[status] || status || 'Preparando'
+
+export const statusBadgeVariant = (status) => {
+  if (status === 'Entregado') return 'success'
+  if (status === 'Cancelado') return 'error'
+  if (status?.toLowerCase().includes('novedad')) return 'warning'
+  return 'primary'
+}

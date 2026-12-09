@@ -3,6 +3,7 @@ import Badge from '../ui/Badge'
 import TrackingTimeline from './TrackingTimeline'
 import { Truck, ExternalLink, Calendar, Package } from 'lucide-react'
 import { formatDate } from '../../utils/formatters'
+import { statusBadgeVariant, toDisplayStatus } from '../../utils/constants'
 
 const GuiaCard = ({ guia }) => {
 	const {
@@ -14,16 +15,8 @@ const GuiaCard = ({ guia }) => {
 		_fulfillment_status,
 	} = guia
 
-	// Mapeo de estados de la API a los estados internos del flujo
-	const statusMap = {
-		Enviado: 'Despachado',
-		'En camino': 'En camino',
-		Recibido: 'Entregado',
-		'Con Novedad': 'Con Novedad',
-	}
-
-	const shipping_status =
-		statusMap[_fulfillment_status] || _fulfillment_status || 'Preparando'
+	// Mapeo de estados del servicio a los estados internos del flujo
+	const shipping_status = toDisplayStatus(_fulfillment_status)
 
 	const parseProducts = (productsPayload) => {
 		const normalizePayload = (payload) => {
@@ -87,13 +80,7 @@ const GuiaCard = ({ guia }) => {
 									: `Guía #${_tracking_number}`}
 							</h3>
 							<Badge
-								variant={
-									shipping_status === 'Entregado'
-										? 'success'
-										: shipping_status.toLowerCase().includes('novedad')
-											? 'warning'
-											: 'primary'
-								}
+								variant={statusBadgeVariant(shipping_status)}
 							>
 								{shipping_status}
 							</Badge>

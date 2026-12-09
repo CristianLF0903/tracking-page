@@ -1,24 +1,21 @@
 import Card from '../ui/Card'
-import { Package, User, Phone, MapPin, Mail } from 'lucide-react'
+import { Package, User, MapPin, Store } from 'lucide-react'
 import { formatDate } from '../../utils/formatters'
 
 const OrderCard = ({ order }) => {
-	// Tomamos los datos del primer objeto ya que la info del cliente y dirección es común
+	// Tomamos los datos del primer objeto ya que la info del pedido es común a todas las guías
 	const {
 		_order_name = 'N/A',
+		_order_created_at,
+		_fulfillment_created_at,
 		_customer_first_name = '',
-		_customer_last_name = '',
-		_customer_phone = '',
-		_customer_email = '',
-		_customer_address1 = 'No disponible',
 		_customer_city = '',
 		_customer_province = '',
-		_fulfillment_created_at = new Date().toISOString(),
+		_delivery_method = 'shipping',
 	} = order || {}
 
-	const customerName =
-		`${_customer_first_name} ${_customer_last_name}`.trim() ||
-		'Cliente No Identificado'
+	const isPickup = _delivery_method === 'pickup'
+	const location = [_customer_city, _customer_province].filter(Boolean).join(', ')
 
 	return (
 		<Card className="p-6 md:p-8 mb-8 border-gray-100 shadow-sm">
@@ -42,13 +39,13 @@ const OrderCard = ({ order }) => {
 								Resumen de tu pedido
 							</h2>
 							<p className="text-secondary/60 text-sm font-medium">
-								Realizado el {formatDate(_fulfillment_created_at)}
+								Realizado el {formatDate(_order_created_at || _fulfillment_created_at)}
 							</p>
 						</div>
 					</div>
 				</div>
 
-				{/* Sección Inferior: Detalles del Cliente y Entrega (Grid) */}
+				{/* Sección Inferior: Cliente y Entrega (Grid) */}
 				<div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-6 border-t border-gray-50">
 					<div className="flex items-start gap-3">
 						<div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 text-primary">
@@ -59,40 +56,21 @@ const OrderCard = ({ order }) => {
 								Cliente
 							</p>
 							<p className="text-sm font-bold text-secondary-dark">
-								{customerName}
+								{_customer_first_name || 'Cliente Madecentro'}
 							</p>
-							<div className="space-y-1.5 mt-2">
-								<div className="flex items-center gap-1.5 text-secondary/60">
-									<Phone size={12} />
-									<span className="text-xs font-medium">
-										{_customer_phone || 'N/A'}
-									</span>
-								</div>
-								{_customer_email && (
-									<div className="flex items-center gap-1.5 text-secondary/60">
-										<Mail size={12} />
-										<span className="text-xs font-medium truncate max-w-[150px]">
-											{_customer_email}
-										</span>
-									</div>
-								)}
-							</div>
 						</div>
 					</div>
 
 					<div className="flex items-start gap-3 md:col-span-2">
 						<div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 text-primary">
-							<MapPin size={20} />
+							{isPickup ? <Store size={20} /> : <MapPin size={20} />}
 						</div>
 						<div>
 							<p className="text-[10px] text-secondary/40 font-bold uppercase tracking-wide mb-0.5">
-								Dirección de Envío
+								{isPickup ? 'Recoge en tienda' : 'Ciudad de entrega'}
 							</p>
 							<p className="text-sm font-bold text-secondary-dark leading-tight">
-								{_customer_address1}
-							</p>
-							<p className="text-xs text-secondary/50 mt-1 font-bold uppercase tracking-wider">
-								{_customer_city}, {_customer_province}
+								{location || 'No disponible'}
 							</p>
 						</div>
 					</div>

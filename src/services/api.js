@@ -1,32 +1,53 @@
-import { API_URL } from '../utils/constants';
+import { API_BASE_URL, REQUEST_TIMEOUT_MS } from '../utils/constants'
 
 /**
- * Cliente HTTP base para realizar peticiones a la API
+ * Error de la API con el código HTTP de la respuesta
  */
-export const apiClient = async (params = {}, token, baseUrl = API_URL) => {
-  const queryParams = new URLSearchParams({
-    token: token,
-    ...params
-  });
+export class ApiError extends Error {
+	constructor(message, status) {
+		super(message)
+		this.name = 'ApiError'
+		this.status = status
+	}
+}
 
-  const url = `${baseUrl}?${queryParams.toString()}`;
+/**
+ * Cliente HTTP para las funciones /api/public de este proyecto (proxy al servicio de seguimiento).
+ * @param {string} path Ruta relativa, ej. "/api/public/orders"
+ * @param {Object} params Parámetros de query
+ */
+export const apiClient = async (path, params = {}) => {
+	const query = new URLSearchParams(params).toString()
+	const url = `${API_BASE_URL}${path}${query ? `?${query}` : ''}`
 
-  try {
-    const response = await fetch(url, { referrerPolicy: 'no-referrer' });
-    const text = await response.text();
-    
-    try {
-      const data = JSON.parse(text);
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Error en la petición');
-      }
-      return data;
-    } catch (e) {
-      console.error('Failed to parse JSON. Response text:', text);
-      throw new Error('La respuesta del servidor no es un JSON válido. Revisa la consola para más detalles.');
-    }
-  } catch (error) {
-    console.error('API Error:', error);
-    throw error;
-  }
-};
+	const controller = new AbortController()
+	const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+
+	let response
+	try {
+		response = await fetch(url, {
+			signal: controller.signal,
+			referrerPolicy: 'no-referrer',
+		})
+	} catch (error) {
+		if (error.name === 'AbortError') {
+			throw new ApiError('El servicio tardó demasiado en responder. Intenta de nuevo.', 0)
+		}
+		throw new ApiError('No se pudo conectar con el servicio. Revisa tu conexión e intenta de nuevo.', 0)
+	} finally {
+		clearTimeout(timeout)
+	}
+
+	let data
+	try {
+		data = await response.json()
+	} catch {
+		throw new ApiError('La respuesta del servicio no es válida.', response.status)
+	}
+
+	if (!response.ok || !data?.success) {
+		throw new ApiError(data?.message || 'Error en la petición', response.status)
+	}
+
+	return data
+}

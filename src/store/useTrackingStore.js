@@ -1,154 +1,112 @@
 import { create } from 'zustand'
 import { trackingService } from '../services/trackingService'
-import { ordersService } from '../services/ordersService'
-import { useAuthStore } from './useAuthStore'
 
-export const useTrackingStore = create((set) => ({
+const notFoundMessage = (value) =>
+	`No se encontró información para el identificador: ${value}`
+
+// Identifica la última consulta para descartar respuestas viejas
+let requestSeq = 0
+
+export const useTrackingStore = create((set, get) => ({
+	// Seguimiento: lista de guías del pedido consultado
 	data: null,
 	isLoading: false,
 	error: null,
 	searchId: null,
-	searchType: null,
+	searchType: null, // 'order' | 'tracking' | 'document'
 
+	// Pedidos del cliente consultados por documento
+	orders: null,
+	ordersDocument: null,
+
+	/**
+	 * Consulta el seguimiento por pedido ('order') o guía ('tracking').
+	 * Conserva la lista de pedidos para poder volver a ella.
+	 */
 	fetchTracking: async (type, value) => {
 		if (!value) return
-
-		const { token, fetchOrdersToken } = useAuthStore.getState()
+		const seq = ++requestSeq
 
 		set({ isLoading: true, error: null, data: null, searchId: value, searchType: type })
 
-		if (!token) {
-			set({
-				error:
-					'No se pudo conectar con el servicio. Por favor recarga la página.',
-				isLoading: false,
-			})
-			return
-		}
-
-		const normalizeProducts = (productsPayload) => {
-			const normalizePayload = (payload) => {
-				if (!payload) return []
-
-				if (typeof payload === 'string') {
-					try {
-						return normalizePayload(JSON.parse(payload))
-					} catch (e) {
-						console.error('Error parsing products payload:', e, payload)
-						return []
-					}
-				}
-
-				if (Array.isArray(payload)) return payload
-				if (typeof payload !== 'object' || payload === null) return []
-
-				if (Array.isArray(payload.productos))
-					return normalizePayload(payload.productos)
-				if (Array.isArray(payload.products))
-					return normalizePayload(payload.products)
-				if (Array.isArray(payload.items)) return normalizePayload(payload.items)
-				if (payload._products) return normalizePayload(payload._products)
-				if (payload.productos) return normalizePayload(payload.productos)
-				if (payload.products) return normalizePayload(payload.products)
-				if (payload.items) return normalizePayload(payload.items)
-
-				return [payload]
-			}
-
-			return normalizePayload(productsPayload)
-		}
-
-		const dedupeProducts = (products) => {
-			const seen = new Set()
-			return products.filter((product) => {
-				if (!product || typeof product !== 'object') return false
-				const key = product.product_id || product.sku || JSON.stringify(product)
-				if (seen.has(key)) return false
-				seen.add(key)
-				return true
-			})
-		}
-
-		const normalizeAndGroupGuides = (items) => {
-			const payloadItems = Array.isArray(items) ? items : [items]
-
-			const grouped = payloadItems.reduce((acc, item) => {
-				const key =
-					item._fulfillment_id ||
-					item._tracking_number ||
-					item._fulfillment_name ||
-					JSON.stringify(item)
-				if (!acc[key]) {
-					acc[key] = {
-						...item,
-						_products: normalizeProducts(
-							item._products || item.productos || item.products || item.items,
-						),
-					}
-					return acc
-				}
-
-				const existing = acc[key]
-				const nextProducts = [
-					...existing._products,
-					...normalizeProducts(
-						item._products || item.productos || item.products || item.items,
-					),
-				]
-				existing._products = dedupeProducts(nextProducts)
-				return acc
-			}, {})
-
-			return Object.values(grouped).map((guide) => ({
-				...guide,
-				_products: dedupeProducts(guide._products),
-			}))
-		}
-
 		try {
-			try {
-				const response = await trackingService.search(type, value, token)
-				if (response.success && response.data?.length > 0) {
-					set({
-						data: normalizeAndGroupGuides(response.data),
-						isLoading: false,
-					})
-					return
-				}
-			} catch (err) {
-				if (!err.message.includes('No se encontró')) throw err
-			}
-
-			if (type === 'order') {
-				const ordersToken = await fetchOrdersToken()
-				if (ordersToken) {
-					const fallbackResponse = await ordersService.search(
-						value,
-						ordersToken,
-					)
-					if (fallbackResponse.success && fallbackResponse.data?.length > 0) {
-						set({
-							data: normalizeAndGroupGuides(fallbackResponse.data),
-							isLoading: false,
-						})
-						return
-					}
-				}
-			}
-
-			set({
-				error: `No se encontró información para el identificador: ${value}`,
-				isLoading: false,
-			})
+			const guides =
+				type === 'order'
+					? await trackingService.byOrder(value)
+					: await trackingService.byGuide(value)
+			if (seq !== requestSeq) return
+			set({ data: guides, isLoading: false })
 		} catch (err) {
+			if (seq !== requestSeq) return
 			console.error('Tracking Store Error:', err)
 			set({
-				error: err.message || 'Error al consultar el seguimiento',
+				error: err.status === 404 ? notFoundMessage(value) : err.message || 'Error al consultar el seguimiento',
 				isLoading: false,
 			})
 		}
 	},
 
-	reset: () =>
-		set({ data: null, isLoading: false, error: null, searchId: null, searchType: null }),
+	/**
+	 * Consulta los últimos pedidos del cliente por documento de identidad.
+	 */
+	fetchOrdersByDocument: async (document) => {
+		if (!document) return
+		const seq = ++requestSeq
+
+		set({
+			isLoading: true,
+			error: null,
+			data: null,
+			orders: null,
+			ordersDocument: document,
+			searchId: document,
+			searchType: 'document',
+		})
+
+		try {
+			const orders = await trackingService.ordersByDocument(document)
+			if (seq !== requestSeq) return
+			if (orders.length === 0) {
+				set({
+					error: `No se encontró ningún pedido para el documento: ${document}`,
+					isLoading: false,
+				})
+				return
+			}
+			set({ orders, isLoading: false })
+		} catch (err) {
+			if (seq !== requestSeq) return
+			console.error('Orders Store Error:', err)
+			set({ error: err.message || 'Error al consultar los pedidos', isLoading: false })
+		}
+	},
+
+	/** Repite la última consulta */
+	retry: () => {
+		const { searchType, searchId, fetchTracking, fetchOrdersByDocument } = get()
+		if (searchType === 'document') return fetchOrdersByDocument(searchId)
+		return fetchTracking(searchType, searchId)
+	},
+
+	/** Vuelve a la lista de pedidos del documento */
+	backToOrders: () =>
+		set((state) => ({
+			data: null,
+			error: null,
+			searchType: 'document',
+			searchId: state.ordersDocument,
+		})),
+
+	reset: () => {
+		requestSeq++
+		set({
+			data: null,
+			isLoading: false,
+			error: null,
+			searchId: null,
+			searchType: null,
+			orders: null,
+			ordersDocument: null,
+		})
+	},
 }))

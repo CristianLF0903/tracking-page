@@ -2,12 +2,25 @@ import React, { useState } from 'react'
 import { Search } from 'lucide-react'
 import Input from '../ui/Input'
 import Button from '../ui/Button'
-import { validateSearchInput } from '../../utils/validators'
+import { normalizeDocument, validateSearchInput } from '../../utils/validators'
 
 const SEARCH_TYPES = [
 	{ value: 'tracking', label: 'Número de guía' },
 	{ value: 'order', label: 'Número de pedido' },
+	{ value: 'document', label: 'Documento de identidad' },
 ]
+
+const PLACEHOLDERS = {
+	tracking: 'Ej: 25915393',
+	order: 'Ej: 100192299',
+	document: 'Ej: 1036123456',
+}
+
+const HELP_TEXT = {
+	tracking: 'Digita el número de guía que recibiste en tu correo de confirmación.',
+	order: 'Digita el número de pedido que recibiste en tu correo de confirmación.',
+	document: 'Digita el documento con el que hiciste la compra y verás tus últimos 5 pedidos.',
+}
 
 const SearchForm = ({ onSearch, isLoading }) => {
 	const [searchType, setSearchType] = useState('tracking')
@@ -24,7 +37,11 @@ const SearchForm = ({ onSearch, isLoading }) => {
 		}
 
 		setError('')
-		onSearch(searchType, searchValue.trim())
+		const value =
+			searchType === 'document'
+				? normalizeDocument(searchValue.trim())
+				: searchValue.trim()
+		onSearch(searchType, value)
 	}
 
 	const handleInputChange = (e) => {
@@ -39,7 +56,7 @@ const SearchForm = ({ onSearch, isLoading }) => {
 
 	return (
 		<form onSubmit={handleSubmit} className="w-full flex flex-col gap-4">
-			<div className="flex gap-4">
+			<div className="flex flex-wrap gap-x-4 gap-y-2" role="radiogroup" aria-label="Tipo de búsqueda">
 				{SEARCH_TYPES.map(({ value, label }) => (
 					<label
 						key={value}
@@ -60,9 +77,9 @@ const SearchForm = ({ onSearch, isLoading }) => {
 
 			<div className="flex flex-col md:flex-row gap-3">
 				<Input
-					placeholder={
-						searchType === 'order' ? 'Ej: 100192299' : 'Ej: 25915393'
-					}
+					placeholder={PLACEHOLDERS[searchType]}
+					inputMode={searchType === 'order' ? 'numeric' : 'text'}
+					aria-label={SEARCH_TYPES.find((t) => t.value === searchType)?.label}
 					value={searchValue}
 					onChange={handleInputChange}
 					error={error}
@@ -74,8 +91,7 @@ const SearchForm = ({ onSearch, isLoading }) => {
 				</Button>
 			</div>
 			<p className="text-xs text-secondary text-center md:text-left">
-				Digita el número de tu pedido o guía que recibiste en tu correo de
-				confirmación.
+				{HELP_TEXT[searchType]}
 			</p>
 		</form>
 	)

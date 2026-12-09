@@ -5,8 +5,8 @@ Aplicación web para consultar el estado de pedidos y guías de envío. Construi
 ## Características
 
 - 🔍 Búsqueda de pedidos por ID de pedido o número de guía
+- 🪪 Búsqueda por documento de identidad: muestra los últimos 5 pedidos para elegir cuál seguir
 - 📋 Vista detallada del estado del envío con timeline
-- 🔄 Fallback automático a API alternativa si la principal no responde
 - 📱 Interfaz responsiva con Tailwind CSS
 - 🎨 Componentes UI reutilizables
 - ⚡ Desarrollo rápido con Vite y HMR
@@ -35,28 +35,42 @@ Aplicación web para consultar el estado de pedidos y guías de envío. Construi
 3. **Configurar variables de entorno:**
    Crear un archivo `.env.local` en la raíz del proyecto con las siguientes variables:
    ```
-   VITE_TRACKING_API_URL=
-   VITE_TOKEN_KEY=
-   VITE_TOKEN_AUTH_URL=
-   VITE_ORDERS_API_URL=
-   VITE_ORDERS_TOKEN_KEY=
+   TRACKING_SERVICE_CLIENT_ID=
+   TRACKING_SERVICE_CLIENT_SECRET=
    ```
+
+## Arquitectura
+
+La página no llama directamente al servicio `tracking-web-scraping-service`: su API exige un JWT que se obtiene con `clientId`/`clientSecret`, y esas credenciales no pueden estar en el navegador. Las funciones serverless de `api/` (Vercel) guardan las credenciales, piden el token al servicio (`POST /api/auth/token`) y lo reutilizan hasta que caduca. Solo exponen lecturas con datos mínimos: número de pedido, fechas, estados, nombre de pila, ciudad, productos y guías. No devuelven teléfono, email, documento, apellido ni dirección.
+
+| Búsqueda  | Ruta de la página                         | Rutas del servicio que usa                                     |
+| --------- | ----------------------------------------- | -------------------------------------------------------------- |
+| Documento | `GET /api/public/orders?document=`        | `GET /api/orders?document=&limit=5`                            |
+| Pedido    | `GET /api/public/orders/:orderNumber`     | `GET /api/orders?orderNumber=` (filtra la coincidencia exacta) |
+| Guía      | `GET /api/public/guides/:trackingNumber`  | `GET /api/fulfillments?trackingNumber=` y `GET /api/orders?orderNumber=` |
+
+La búsqueda por documento devuelve los últimos 5 pedidos y el cliente elige de cuál ver el seguimiento. El servicio compara el documento exacto, así que se envía sin puntos, espacios ni guiones.
+
+Las rutas aceptan solo `GET` y limitan a `PUBLIC_RATE_LIMIT_PER_MIN` consultas por minuto por IP. El conteo es por instancia de Vercel: es una protección básica, no global.
 
 ## Variables de Entorno
 
-Las siguientes variables deben configurarse en el archivo `.env.local`:
+| Variable                         | Dónde        | Descripción                                                                                 |
+| -------------------------------- | ------------ | ------------------------------------------------------------------------------------------- |
+| `TRACKING_SERVICE_CLIENT_ID`     | Servidor     | `clientId` de `POST /api/auth/token` del servicio. **Obligatoria**                          |
+| `TRACKING_SERVICE_CLIENT_SECRET` | Servidor     | `clientSecret` del servicio. **Obligatoria**. Nunca con prefijo `VITE_`                     |
+| `TRACKING_SERVICE_URL`           | Servidor     | URL del servicio. Por defecto `https://tracking-web-scraping-service.vercel.app`            |
+| `PUBLIC_RATE_LIMIT_PER_MIN`      | Servidor     | Consultas por minuto por IP a `/api/public`. Por defecto 30                                 |
+| `VITE_API_BASE_URL`              | Front        | Base de las funciones `/api`. Vacío = mismo dominio                                         |
+| `VITE_IFRAME_PARENT_ORIGINS`     | Front        | Orígenes permitidos de la página padre cuando se embebe en un iframe (separados por coma)   |
 
-| Variable                | Descripción                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------ |
-| `VITE_TRACKING_API_URL` | URL base de la API principal para consultar el estado de envíos y seguimiento de pedidos         |
-| `VITE_TOKEN_KEY`        | Clave o parámetro de autenticación utilizado en las solicitudes a la API de tracking             |
-| `VITE_TOKEN_AUTH_URL`   | URL de autenticación para obtener o validar tokens de acceso a la API                            |
-| `VITE_ORDERS_API_URL`   | URL base de la API alternativa para consultar pedidos cuando la API principal no está disponible |
-| `VITE_ORDERS_TOKEN_KEY` | Clave o parámetro de autenticación para la API de órdenes alternativa                            |
+Las variables con prefijo `VITE_` quedan dentro del bundle público; las demás solo las leen las funciones de `api/`.
 
 ## Desarrollo
 
 ### Ejecutar servidor de desarrollo
+
+`npm run dev` sirve también las funciones de `api/` (un plugin de Vite las ejecuta en local), así que basta con definir las credenciales en `.env.local`.
 
 ```bash
 npm run dev
@@ -82,62 +96,15 @@ npm run build
 
 Este comando genera una carpeta `dist/` con los archivos optimizados y minificados listos para producción.
 
-### Opciones de despliegue
+### Vercel
 
-#### 1. **Netlify**
+El proyecto se despliega en Vercel: sirve el front estático y las funciones de `api/`. `vercel.json` usa `vite build` con base `/`. El script `npm run build` mantiene la base `/mercadeo/WEB-TRACKING-PAGE/` para otros despliegues.
 
-- Conectar el repositorio de GitHub
-- Configurar el comando de build: `npm run build`
-- Directorio de salida: `dist`
-- Agregar variables de entorno en la configuración de Netlify
-- El despliegue se realiza automáticamente con cada push
+1. Importar el repositorio en Vercel (detecta Vite y `vercel.json`).
+2. En Settings > Environment Variables, definir `TRACKING_SERVICE_CLIENT_ID` y `TRACKING_SERVICE_CLIENT_SECRET` (y las opcionales).
+3. Cada push despliega; las ramas distintas de la de producción generan previews.
 
-#### 2. **Vercel**
-
-- Importar proyecto desde GitHub
-- Vercel detecta automáticamente Vite
-- Configurar variables de entorno en Settings > Environment Variables
-- Despliegue automático en cada push a main
-
-#### 3. **GitHub Pages**
-
-- Modificar `vite.config.js` para agregar base: `/nombre-del-repo/`
-- Ejecutar `npm run build`
-- Configurar GitHub Pages para servir desde la rama `gh-pages` o carpeta `dist`
-
-#### 4. **Servidor propio (Node.js/Express)**
-
-```bash
-npm run build
-# Servir archivos estáticos desde la carpeta dist
-node -e "const express = require('express'); const app = express(); app.use(express.static('dist')); app.listen(3000)"
-```
-
-#### 5. **Docker**
-
-```dockerfile
-FROM node:18-alpine AS build
-WORKDIR /app
-COPY package*.json ./
-RUN npm install
-COPY . .
-RUN npm run build
-
-FROM node:18-alpine
-WORKDIR /app
-RUN npm install -g serve
-COPY --from=build /app/dist ./dist
-EXPOSE 3000
-CMD ["serve", "-s", "dist", "-l", "3000"]
-```
-
-### Variables de entorno en despliegue
-
-Asegúrate de configurar todas las variables de entorno en la plataforma de despliegue:
-
-- En **Netlify/Vercel**: Settings > Environment Variables
-- En **Docker**: Usar archivo `.env` o pasar con `-e` en docker run
-- En **Servidor propio**: Configurar en el servidor web o proceso Node.js
+GitHub Pages y otros hosts estáticos no sirven: no ejecutan las funciones de `api/`.
 
 ### Previsualizar compilación
 
@@ -287,6 +254,10 @@ if (event.origin !== 'https://dominio-padre-esperado.com') return
 ## Estructura del Proyecto
 
 ```
+├── api/                 # Funciones serverless (Vercel): proxy al servicio de seguimiento
+│   ├── _lib/            # Cliente del servicio, recorte de datos, límite de peticiones
+│   └── public/          # Rutas /api/public/orders y /api/public/guides
+├── tests/               # Pruebas de las funciones (npm test)
 ├── src/
 │   ├── components/       # Componentes React reutilizables
 │   ├── pages/           # Páginas principales
@@ -312,13 +283,13 @@ if (event.origin !== 'https://dominio-padre-esperado.com') return
 
 ## Solución de problemas
 
-### CORS en desarrollo
+### CORS
 
-La configuración de Vite incluye un proxy para `/api-google` que redirige a `https://script.google.com`. Ajusta esto según tus APIs.
+La página llama a sus propias funciones `/api` en el mismo dominio, así que no hay CORS. Si usas `VITE_API_BASE_URL` apuntando a otro dominio, ese dominio debe permitir el origen de la página.
 
 ### Error de variables de entorno
 
-Verifica que el archivo `.env.local` existe en la raíz y que todas las variables están definidas sin espacios extra.
+Verifica que el archivo `.env.local` existe en la raíz y que todas las variables están definidas sin espacios extra. Si las consultas responden 500, faltan `TRACKING_SERVICE_CLIENT_ID` o `TRACKING_SERVICE_CLIENT_SECRET`; si responden 502, revisa los logs de la función (credenciales inválidas o servicio caído).
 
 ### Build fallando
 

@@ -1,6 +1,6 @@
 import React from 'react';
 
-const Input = ({ label, placeholder, value, onChange, type = 'text', className = '', error = '', icon: Icon }) => {
+const Input = ({ label, placeholder, value, onChange, type = 'text', className = '', error = '', icon: Icon, ...rest }) => {
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
       {label && <label className="text-sm font-medium text-secondary-dark">{label}</label>}
@@ -11,6 +11,7 @@ const Input = ({ label, placeholder, value, onChange, type = 'text', className =
           </div>
         )}
         <input
+          {...rest}
           type={type}
           value={value}
           onChange={onChange}

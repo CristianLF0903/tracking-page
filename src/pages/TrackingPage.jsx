@@ -6,8 +6,10 @@ import ErrorState from "../components/common/ErrorState";
 import EmptyState from "../components/common/EmptyState";
 import Button from "../components/ui/Button";
 
-const TrackingPage = ({ onBack }) => {
-  const { data, error, searchId, searchType, fetchTracking } = useTrackingStore()
+const TrackingPage = ({ onBack, backLabel = "Volver a buscar" }) => {
+  const data = useTrackingStore((state) => state.data)
+  const error = useTrackingStore((state) => state.error)
+  const retry = useTrackingStore((state) => state.retry)
 
   const BackButton = () => (
     <button
@@ -15,7 +17,7 @@ const TrackingPage = ({ onBack }) => {
       className="inline-flex items-center gap-2 text-primary hover:text-primary-dark font-semibold transition-standard group"
     >
       <ArrowLeft size={18} className="group-hover:-translate-x-1 transition-transform" />
-      Volver a buscar
+      {backLabel}
     </button>
   )
 
@@ -27,7 +29,7 @@ const TrackingPage = ({ onBack }) => {
           {error.includes("No se encontró") ? (
             <EmptyState message={error} onBack={onBack} />
           ) : (
-            <ErrorState message={error} onRetry={() => fetchTracking(searchType, searchId)} />
+            <ErrorState message={error} onRetry={retry} />
           )}
         </div>
       </div>
@@ -42,7 +44,7 @@ const TrackingPage = ({ onBack }) => {
         <BackButton />
         <Button
           variant="ghost"
-          onClick={() => fetchTracking(searchType, searchId)}
+          onClick={retry}
           className="text-xs gap-1.5 h-8 px-3"
         >
           <RefreshCw size={14} />
